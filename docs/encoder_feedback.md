@@ -16,6 +16,38 @@ RAVEN(ssl-RAVEN) のエンコーダ融合EKF / OC / システム同定を sim �
 - `proto/pb_src/pi_to_mw.proto` … RAVEN から取り込み。
 - `test/feedback_wire_test.cpp` … RAVEN の受信手順（ヘッダ除去→`ParseFromArray`）で全フィールドが復元できることを検証する単体テスト。
 
+## sampleの測定区間を記録する
+
+設定ファイルに次を追加すると、PiToMwの形式を変えずに副ログを出す。空または省略なら記録しない。
+
+```ini
+[Diag]
+EncoderCsvPath=encoder_samples.csv
+```
+
+CSVの`schema_version=1`は`EncoderSampleTrace`が定義する。
+`sample_id`は同じ物理フレームのvision番号で、`robot_id`・`yellow`・`stream_epoch_pc_ns`と組にして扱う。
+ログを開き直した別の実行とは番号を直接比較しない。この番号はPiToMwには載せないため、受信側だけでUDPの重複や順不同を判定するための番号ではない。
+
+`measurement_start_world_sec`と`measurement_end_world_sec`はvisionと同じ物理時計の測定区間。
+始点・終点の姿勢と`derived_body_*`には、ノイズを加える前の姿勢差分による速度を残す。
+これは区間の差分を終点の機体座標へ回した値であり、瞬間の独立した速度真値ではない。
+`fl_m_s`〜`fr_m_s`はノイズ・量子化後、実際の送信に渡したfloatの値。
+
+`send_started_pc_ns`〜`send_completed_pc_ns`は送信処理の開始から最終試行完了までの、simの`steady_clock`上の区間。
+RAVENの`System.nanoTime`との原点の一致は仮定しない。受信との遅延を比較するときは時計の対応付けが別途必要。
+`send_succeeded`はUDP送信APIの成否で、機体/RAVEN側の受信確認ではない。`send_attempts`はloopbackへの代替送信も数える。
+
+`ctest --test-dir build -R "feedback-wire|encoder-sample-trace" --output-on-failure`で、既存形式のUDP往復と副ログを検証できる。
+実起動での照合は次で行う。Pythonの追加パッケージは不要で、受信したvisionはビルドに使う`protoc`で復号する。
+
+```text
+python test/encoder_sample_live_test.py --exe build/bin/m2-Sim.exe --protoc <protocのパス> --out build/encoder-trace-check
+```
+
+出力先は未作成のディレクトリを指定する。試験は設定の写しと専用ポートでsimを非表示起動し、自分で起動したプロセスだけを停止する。
+出力にはCSV、実行設定、simログ、比較結果のJSONを残す。遅延注入やRAVENの融合精度の確認は、この実起動試験とは別に行う。
+
 ## 設定（`config/config_v2.ini`）
 ```ini
 [Encoder]
