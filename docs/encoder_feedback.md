@@ -48,6 +48,34 @@ python test/encoder_sample_live_test.py --exe build/bin/m2-Sim.exe --protoc <pro
 出力先は未作成のディレクトリを指定する。試験は設定の写しと専用ポートでsimを非表示起動し、自分で起動したプロセスだけを停止する。
 出力にはCSV、実行設定、simログ、比較結果のJSONを残す。遅延注入やRAVENの融合精度の確認は、この実起動試験とは別に行う。
 
+## 独立した遅延の比較入力
+
+```text
+python tools/encoder_timing_fixture.py --out build/encoder-delay-matrix
+python tools/encoder_timing_fixture.py --trace-dir build/encoder-trace-check --out build/recorded-delay-matrix
+```
+
+前者は解析的な姿勢列から、並進・純回転・並進＋回転、固定・可変刻み、速度比0.85/1.0/1.2、
+camera/wheel各0/20/80msの162条件を作る。後者は実起動で採った1台分のsampleとvision時刻を使い、27条件を作る。
+どちらも受信時刻は既知の時計から仮想的に生成する。UDPを実際に遅延させた結果や実機の測定値ではない。
+
+遅延は世界時間で指定し、cameraはcaptureからsent、wheelはsampleからdeliveryまでとする。
+速度比は世界秒/PC秒。生成した`cases.csv`は時刻・sample ID・量子化後の車輪値を持ち、
+`manifest.json`は条件数、単位、生成器・入力ファイルのハッシュを残す。
+sampleは測定区間の終端時刻で照合するが、速度自体は姿勢差分の区間値のまま区別している。
+
+`legacy_forward_age_sec`は現行RAVENのPC受信差と世界時間の遅延設定を足す方式の比較値。
+真値は対象の世界時刻とsample終端の差から別に求める。負の差を0に丸めた場合でも、未来のsampleだったことは
+`future_sample`に残す。この比較値が真値と違うことは修正済みを意味しない。
+
+RAVENの`EncoderTimingBaselineTest`は、このCSVと同じ形式の162条件を受信処理・`CamFilter`・encoder融合へ通し、
+有効/無効の両方を比較する。試験内だけ車輪配置を明示し、現行simとRAVENの符号の違いも基準記録に残す。
+本番の車輪配置・符号・融合の既定値は変更しない。
+この基準記録は、補正用に計算した時間と生の車輪twistまでを比較する。
+指令による外挿後の速度や、融合後の位置推定精度を検証した結果とは区別する。
+
+生成器の試験は`python test/encoder_timing_fixture_test.py`またはCTestの`encoder-timing-fixture`で実行する。
+
 ## 設定（`config/config_v2.ini`）
 ```ini
 [Encoder]
