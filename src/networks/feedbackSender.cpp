@@ -1,12 +1,18 @@
 #include "feedbackSender.h"
 
 #include <iostream>
+#include <chrono>
 
 #include "pi_to_mw.pb.h"
 
 namespace {
 // Lower nibble of the header byte. Mirrors RobotClient's command IDs.
 constexpr unsigned char DATA_ROBOT = 0x05;
+
+std::int64_t pcNowNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 }  // namespace
 
 FeedbackSender::FeedbackSender(const std::string &address, unsigned short port)
@@ -33,7 +39,7 @@ FeedbackSender::~FeedbackSender() {
     socket_.close(ec);
 }
 
-void FeedbackSender::sendRobotFeedback(int robotId, const RobotFeedback &fb) {
+FeedbackSender::SendResult FeedbackSender::sendRobotFeedback(int robotId, const RobotFeedback &fb) {
     PiToMw msg;
     Robot_Status *rs = msg.mutable_robots_status();
     rs->set_robot_id(robotId);
@@ -69,7 +75,8 @@ void FeedbackSender::sendRobotFeedback(int robotId, const RobotFeedback &fb) {
     std::string payload;
     if (!msg.SerializeToString(&payload)) {
         std::cerr << "[FeedbackSender] serialize failed for robot " << robotId << std::endl;
-        return;
+        const auto now = pcNowNs();
+        return {false, now, now, 0, 0};
     }
 
     std::string datagram;
@@ -78,15 +85,20 @@ void FeedbackSender::sendRobotFeedback(int robotId, const RobotFeedback &fb) {
     datagram.append(payload);
 
     boost::system::error_code ec;
+    const auto startedPcNs = pcNowNs();
+    unsigned int attempts = 1;
     socket_.send_to(boost::asio::buffer(datagram), endpoint_, 0, ec);
+    auto completedPcNs = pcNowNs();
     if (ec && endpoint_.address().is_v4() && endpoint_.address().to_v4().is_multicast()) {
         boost::system::error_code fallbackEc;
+        ++attempts;
         socket_.send_to(
             boost::asio::buffer(datagram),
             boost::asio::ip::udp::endpoint(
                 boost::asio::ip::address_v4::loopback(), endpoint_.port()),
             0,
             fallbackEc);
+        completedPcNs = pcNowNs();
         if (!fallbackEc) {
             ec.clear();
         } else {
@@ -96,4 +108,5 @@ void FeedbackSender::sendRobotFeedback(int robotId, const RobotFeedback &fb) {
     if (ec) {
         std::cerr << "[FeedbackSender] send failed: " << ec.message() << std::endl;
     }
+    return {!ec, startedPcNs, completedPcNs, datagram.size(), attempts};
 }

@@ -188,6 +188,29 @@ add_custom_target(run
 
 include(CTest)
 if(BUILD_TESTING)
+    # PiToMwの既存形式と、形式を変えずに採る副ログを同時に検証する。
+    foreach(TEST_NAME IN ITEMS feedback-wire encoder-sample-trace)
+        string(REPLACE "-" "_" TEST_SOURCE ${TEST_NAME})
+        add_executable(${TEST_NAME}-test
+            test/${TEST_SOURCE}_test.cpp
+            src/networks/feedbackSender.cpp src/networks/encoderSampleTrace.cpp
+            ${PROTO_GEN_DIR}/pi_to_mw.pb.cc)
+        set_target_properties(${TEST_NAME}-test PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+        target_include_directories(${TEST_NAME}-test PRIVATE ${SRC_DIR} ${PROTO_GEN_DIR}
+            ${Boost_INCLUDE_DIRS} ${Protobuf_INCLUDE_DIRS})
+        target_link_libraries(${TEST_NAME}-test PRIVATE ${PROTOBUF_LINK_LIBRARIES})
+        if(WIN32)
+            target_link_libraries(${TEST_NAME}-test PRIVATE ws2_32 mswsock)
+        endif()
+        if(MSVC)
+            target_compile_options(${TEST_NAME}-test PRIVATE /UNDEBUG)
+        else()
+            target_compile_options(${TEST_NAME}-test PRIVATE -UNDEBUG)
+        endif()
+        add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME}-test)
+        set_tests_properties(${TEST_NAME} PROPERTIES TIMEOUT 15)
+    endforeach()
+
     add_executable(pr20-regression-test
         test/pr20_regression_test.cpp
         src/models/robot.cpp src/models/robot.h

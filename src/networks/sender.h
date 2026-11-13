@@ -22,6 +22,9 @@ public:
     ~Sender();
     void send(int camera_id, QVector3D ball_position, QList<QVector3D> blue_positions, QList<QVector3D> yellow_positions, double timestepSec);
     void setPort(string address, quint16 newPort);
+    // 次の物理フレームの測定区間を、visionと同じ時計・番号で副ログに残す。
+    double captureTimeSec() const { return t_capture; }
+    int nextFrameNumber() const { return captureCount; }
     void setDetectionInfo(SSL_DetectionFrame &detection, int camera_num, QVector3D ball_position, QList<QVector3D> blue_positions, QList<QVector3D> yellow_positions);
     SSL_GeometryData setGeometryInfo();
 

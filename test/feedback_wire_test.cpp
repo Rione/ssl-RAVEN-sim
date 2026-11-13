@@ -7,6 +7,9 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <chrono>
+#include <thread>
+#include <stdexcept>
 
 #include "networks/feedbackSender.h"
 #include "pi_to_mw.pb.h"
@@ -17,6 +20,24 @@ constexpr unsigned short kPort = 17777;
 constexpr unsigned char DATA_ROBOT = 0x05;
 
 bool approx(float a, float b) { return std::fabs(a - b) < 1e-3f; }
+
+std::size_t receive(boost::asio::ip::udp::socket &rx, char *buffer, std::size_t capacity) {
+    rx.non_blocking(true);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    while (std::chrono::steady_clock::now() < deadline) {
+        boost::system::error_code ec;
+        boost::asio::ip::udp::endpoint from;
+        auto length = rx.receive_from(boost::asio::buffer(buffer, capacity), from, 0, ec);
+        if (!ec) {
+            return length;
+        }
+        if (ec != boost::asio::error::would_block && ec != boost::asio::error::try_again) {
+            throw boost::system::system_error(ec);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    throw std::runtime_error("feedback receive timed out");
+}
 }  // namespace
 
 int main() {
@@ -44,11 +65,13 @@ int main() {
     fb.batteryDecivolts = 158;
     fb.capPower = 42;
     fb.isNewRobot = true;
-    sender.sendRobotFeedback(robotId, fb);
+    auto sent = sender.sendRobotFeedback(robotId, fb);
+    assert(sent.succeeded && sent.attempts >= 1);
+    assert(sent.completedPcNs >= sent.startedPcNs);
 
     char buf[2048];
-    udp::endpoint from;
-    std::size_t len = rx.receive_from(boost::asio::buffer(buf), from);
+    std::size_t len = receive(rx, buf, sizeof(buf));
+    assert(sent.datagramBytes == len);
     assert(len > 1 && "no datagram received");
 
     // RAVEN parse path: byte[0] = (id<<4)|cmd, byte[1..] = PiToMw.
@@ -81,7 +104,7 @@ int main() {
     FeedbackSender::RobotFeedback empty;
     empty.ballExists = false;
     sender.sendRobotFeedback(3, empty);
-    len = rx.receive_from(boost::asio::buffer(buf), from);
+    len = receive(rx, buf, sizeof(buf));
     PiToMw msg2;
     assert(msg2.ParseFromArray(buf + 1, static_cast<int>(len - 1)));
     assert(msg2.ball_status().is_ball_exit() == false);
