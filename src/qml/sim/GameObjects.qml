@@ -66,9 +66,8 @@ Node {
     // 一切減速せずに直進し、RAVEN の到達予測がそのぶん丸ごと外れていた。
     property int skipRollingFrictionFrames: 0
     readonly property int placementSettleFrames: 2
-    // Ball physical constants (scene length units are mm). 42 mm diameter golf ball.
-    // Mass is kilograms — same unit as robot DynamicRigidBody.mass (2.5 kg).
-    // Was wrongly 46.0 (=46 kg, ~1000× SSL ball) which made the ball heavier than robots.
+    // Ball physical constants (scene units are mm). 42 mm diameter, ~46 g golf ball.
+    // Mass is in kg, the same unit as the robot bodies (2.5 kg): 46 g is 0.046, not 46.
     property real ballRadius: 21.0
     property real ballMass: 0.046
     // Angular velocity of the ball we integrate ourselves (rad/s). PhysX does not expose
