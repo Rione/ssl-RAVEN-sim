@@ -10,6 +10,7 @@
 #include <QList>
 #include <QDebug>
 #include <QTimer>
+#include <optional>
 #include "ssl_vision_wrapper.pb.h"
 #include "ssl_simulation_robot_feedback.pb.h"
 
@@ -22,6 +23,7 @@ public:
     ~Sender();
     void send(int camera_id, QVector3D ball_position, QList<QVector3D> blue_positions, QList<QVector3D> yellow_positions, double timestepSec);
     void setPort(string address, quint16 newPort);
+    void setSecondaryDestination(const string &address, quint16 port);
     void setDetectionInfo(SSL_DetectionFrame &detection, int camera_num, QVector3D ball_position, QList<QVector3D> blue_positions, QList<QVector3D> yellow_positions);
     SSL_GeometryData setGeometryInfo();
 
@@ -32,6 +34,7 @@ private:
     boost::asio::io_context ioContext_;
     boost::asio::ip::udp::socket socket_;
     boost::asio::ip::udp::endpoint endpoint_;
+    std::optional<boost::asio::ip::udp::endpoint> secondaryEndpoint_;
 
     int captureCount;
     int geometryCount;

@@ -25,6 +25,19 @@ Observer::Observer(QObject *parent) : QObject(parent), config("../config/config_
     onboardCameraHeight = config.value("Camera/OnboardFrameHeight", 480).toInt();
 
     sender = new Sender(visionMulticastAddress.toStdString(), visionMulticastPort, this);
+    const QString secondaryVisionAddress = config.value("Network/secondaryVisionMulticastAddress", "").toString().trimmed();
+    const int secondaryVisionPort = config.value("Network/secondaryVisionMulticastPort", 0).toInt();
+    if (!secondaryVisionAddress.isEmpty() && secondaryVisionPort > 0 && secondaryVisionPort <= 65535) {
+        try {
+            sender->setSecondaryDestination(secondaryVisionAddress.toStdString(),
+                                            static_cast<quint16>(secondaryVisionPort));
+        } catch (const std::exception &e) {
+            qWarning("[Sender] Invalid secondary Vision destination %s:%d: %s",
+                     qPrintable(secondaryVisionAddress), secondaryVisionPort, e.what());
+        }
+    } else if (!secondaryVisionAddress.isEmpty() || secondaryVisionPort != 0) {
+        qWarning("[Sender] Secondary Vision destination is incomplete or has an invalid port; disabled");
+    }
     visionReceiver = new VisionReceiver(this);
     controlBlueReceiver = new ControlBlueReceiver(this);
     controlYellowReceiver = new ControlYellowReceiver(this);

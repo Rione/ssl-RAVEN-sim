@@ -20,7 +20,7 @@ RAVEN(ssl-RAVEN) のエンコーダ融合EKF / OC / システム同定を sim �
 ```ini
 [Encoder]
 Enabled=true            ; feedback送出ON
-Team=blue               ; RAVENが操作する側
+Team=yellow             ; Tigers blue vs RAVEN yellow の場合。RAVENのチーム色に合わせる
 FeedbackAddress=224.5.69.4
 FeedbackPort=16941
 WheelRadiusMm=26.0
@@ -38,4 +38,26 @@ OnboardFrameWidth=640   ; オンボードカメラ解像度。RACOON-Pi の撮�
 OnboardFrameHeight=480  ; ball_camera_x/y はこの中心原点ピクセルで送出
 ```
 
-既定（`[Encoder]` が全0）は理想エンコーダ。台の応答は `[RobotModel]`（`docs/robot_motion_model.md`）で決まり、`Enabled=false` にすると遅延なしの従来挙動に戻る。`blueRobotCount` は RAVEN が駆動するIDが spawn する程度に確保すること（11 推奨）。
+既定（`[Encoder]` が全0）は理想エンコーダ。台の応答は `[RobotModel]`（`docs/robot_motion_model.md`）で決まり、`Enabled=false` にすると遅延なしの従来挙動に戻る。`blueRobotCount` / `yellowRobotCount` は各AIが駆動するIDが spawn する程度に確保すること（11 推奨）。
+
+## TIGERs Sumatra vs ssl-RAVEN の接続設定
+
+同じシミュレータで両AIを動かすときは、Visionの宛先をRAVENの試合モードに合わせる。RAVENを黄色、Sumatraを青で使う標準構成では、`config_v2.ini` を次の組み合わせにする。
+
+```ini
+[Encoder]
+Team=yellow
+
+[Network]
+visionMulticastAddress=239.255.23.2
+visionMulticastPort=17606
+secondaryVisionMulticastAddress=239.255.23.2
+secondaryVisionMulticastPort=17607
+commandListenPort=20694
+blueTeamControlPort=11301
+yellowTeamControlPort=10399
+```
+
+RAVEN側は試合モード (`match_mode: true`) でVision `239.255.23.2:17606` を受信し、`send_grSim.address=127.0.0.1`, `send_grSim.port=20694` へコマンドを送る。Sumatraは `--visionAddress 239.255.23.2:17607` で受信する。m2-simは同じVisionパケットを主宛先と副宛先の両方へ送るため、両AIが同一UDP受信ポートを奪い合わない。副宛先は他のVision受信プログラムにも使える。Sumatraのシミュレーションモジュールの青指令ポート既定値は `10301` なので、シミュレータ側も `10301` で受ける。Sumatraが送る黄チーム分のパケットがRAVENの指令を上書きしないよう、シミュレータは標準の `10302` を受信せず `10399` を使う。別のチーム色で運用する場合は、`Encoder/Team` と隔離する制御ポートを合わせて変更する。
+
+このプロジェクトの設定は `build/` から起動した場合に読み込まれる。別ディレクトリから起動すると相対パス設定が解決されず、ポート変更が反映されないことがある。

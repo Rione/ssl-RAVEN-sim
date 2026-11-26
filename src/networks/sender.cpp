@@ -39,6 +39,24 @@ void Sender::setPort(string address, quint16 newPort) {
     endpoint_ = boost::asio::ip::udp::endpoint(boost::asio::ip::make_address(address), port);
 }
 
+void Sender::setSecondaryDestination(const string &address, quint16 secondaryPort) {
+    if (address.empty() || secondaryPort == 0) {
+        secondaryEndpoint_.reset();
+        return;
+    }
+
+    auto destination = boost::asio::ip::udp::endpoint(
+        boost::asio::ip::make_address(address), secondaryPort);
+    if (destination == endpoint_) {
+        secondaryEndpoint_.reset();
+        std::cerr << "[Sender] secondary Vision destination matches primary; duplicate disabled" << std::endl;
+        return;
+    }
+
+    secondaryEndpoint_ = destination;
+    std::cout << "[Sender] Additional Vision destination " << address << ":" << secondaryPort << std::endl;
+}
+
 void Sender::send(int camera_num, QVector3D ball_position, QList<QVector3D> blue_positions, QList<QVector3D> yellow_positions, double timestepSec) {
     if (!std::isfinite(timestepSec) || timestepSec <= 0.0) {
         std::cerr << "[Sender] ignoring invalid simulation timestep: " << timestepSec << std::endl;
@@ -73,12 +91,22 @@ void Sender::send(int camera_num, QVector3D ball_position, QList<QVector3D> blue
             std::cerr << "Failed to serialize command." << std::endl;
             return;
         }
-        boost::system::error_code ec;
-        socket_.send_to(boost::asio::buffer(serializedData), endpoint_, 0, ec);
-        if (ec) {
-            std::cerr << "[Sender] send failed: " << ec.message() << std::endl;
+        boost::system::error_code primaryError;
+        socket_.send_to(boost::asio::buffer(serializedData), endpoint_, 0, primaryError);
+        if (primaryError) {
+            std::cerr << "[Sender] primary send failed: " << primaryError.message() << std::endl;
         } else {
             emit packetSent();
+        }
+
+        if (secondaryEndpoint_) {
+            boost::system::error_code secondaryError;
+            socket_.send_to(boost::asio::buffer(serializedData), *secondaryEndpoint_, 0, secondaryError);
+            if (secondaryError) {
+                std::cerr << "[Sender] secondary send to " << secondaryEndpoint_->address().to_string()
+                          << ":" << secondaryEndpoint_->port() << " failed: "
+                          << secondaryError.message() << std::endl;
+            }
         }
     }
     geometryCount++;
