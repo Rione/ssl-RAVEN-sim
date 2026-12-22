@@ -1,6 +1,7 @@
 #include "observer.h"
 
 #include <cmath>
+#include <chrono>
 #include <QCoreApplication>
 #include <QDir>
 
@@ -90,6 +91,19 @@ Observer::Observer(QObject *parent) : QObject(parent), config(configFilePath(), 
     int feedbackPort = config.value("Encoder/FeedbackPort", 16941).toInt();
     feedbackSender = new FeedbackSender(feedbackAddress.toStdString(),
                                         static_cast<unsigned short>(feedbackPort));
+
+    // 設定したときだけ副ログを開く。通常のPiToMwには診断用の欄を足さない。
+    const QString encoderTracePath = config.value("Diag/EncoderCsvPath", "").toString();
+    if (!encoderTracePath.isEmpty()) {
+        encoderSampleCsv.open(encoderTracePath.toStdString(), std::ios::out | std::ios::trunc);
+        if (encoderSampleCsv.is_open()) {
+            const auto epochPcNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            encoderSampleTrace = std::make_unique<EncoderSampleTrace>(encoderSampleCsv, epochPcNs);
+        } else {
+            qWarning("[EncoderSampleTrace] %s を開けなかった", qPrintable(encoderTracePath));
+        }
+    }
 
     loadRobotModels();
 
@@ -548,7 +562,17 @@ void Observer::emitEncoderFeedback(const QList<QVector3D> &positions,
         fb.photoSensor = ballHeld;
         fb.dribblerSensor = ballHeld;
 
-        feedbackSender->sendRobotFeedback(i, fb);
+        const auto sent = feedbackSender->sendRobotFeedback(i, fb);
+        if (encoderSampleTrace) {
+            const double startSec = sender->captureTimeSec();
+            encoderSampleTrace->record({
+                static_cast<std::uint64_t>(sender->nextFrameNumber()), i, encoderTeamYellow,
+                startSec, startSec + dtSec,
+                {pp.x(), pp.y(), pp.z() * M_PI / 180.0},
+                {p.x(), p.y(), p.z() * M_PI / 180.0},
+                {forward, left, omega}, {fb.flMps, fb.blMps, fb.brMps, fb.frMps}
+            }, sent);
+        }
     }
     prevEncoderPositions = positions;
 }

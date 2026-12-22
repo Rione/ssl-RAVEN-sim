@@ -11,10 +11,12 @@
 
 #include <fstream>
 #include <random>
+#include <memory>
 
 #include "networks/receiver.h"
 #include "networks/sender.h"
 #include "networks/feedbackSender.h"
+#include "networks/encoderSampleTrace.h"
 #include "models/robot.h"
 #include "models/robotModel.h"
 #include "mocSim_Packet.pb.h"
@@ -255,6 +257,8 @@ private:
 
     FeedbackSender *feedbackSender = nullptr;
     QList<QVector3D> prevEncoderPositions;
+    std::ofstream encoderSampleCsv;
+    std::unique_ptr<EncoderSampleTrace> encoderSampleTrace;
 
     bool encoderEnabled = false;
     bool encoderTeamYellow = false;  // which team RAVEN controls

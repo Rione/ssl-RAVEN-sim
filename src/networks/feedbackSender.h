@@ -2,6 +2,7 @@
 #define FEEDBACK_SENDER_H
 
 #include <string>
+#include <cstdint>
 #include <boost/asio.hpp>
 
 /**
@@ -47,7 +48,16 @@ public:
         bool isNewRobot = true;       // Rock5A (true) vs Pi4 (false)
     };
 
-    void sendRobotFeedback(int robotId, const RobotFeedback &fb);
+    struct SendResult {
+        bool succeeded;
+        std::int64_t startedPcNs;
+        std::int64_t completedPcNs;
+        std::size_t datagramBytes;
+        unsigned int attempts;
+    };
+
+    // 成功はUDP送信APIの結果。受信側が受け取ったことまでは表さない。
+    SendResult sendRobotFeedback(int robotId, const RobotFeedback &fb);
 
 private:
     // RACOON-Pi's NO_BALL_COORD: x/y when the ball is not detected.
